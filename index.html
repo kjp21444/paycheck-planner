@@ -76,7 +76,20 @@ main{max-width:980px;margin:0 auto;padding:20px max(4vw,16px) 40px;display:grid;
 .badges{display:flex;flex-wrap:wrap;gap:8px}.bdg{padding:6px 12px;border-radius:20px;font-size:14px;font-weight:600;border:1.5px solid var(--line)}.bdg.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .cat{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));align-items:end;padding:14px 0;border-top:1px solid var(--line)}
 .subs{grid-column:1/-1;display:grid;gap:8px;padding:12px;border-radius:12px;background:var(--soft)}
-.subrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center}
+.subrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.3fr) auto;gap:8px;align-items:center}
+.calhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sh{display:none}@media(max-width:700px){.tabs .lg{display:none}.tabs .sh{display:inline}}@media(max-width:600px){.cd .pd .lg{display:none}}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:14px}
+.cal .dow{font-size:13px;color:var(--mute);text-align:center;padding:4px 0;font-weight:600}
+.cd{min-height:96px;border-radius:10px;background:var(--soft);border:1.5px solid transparent;padding:6px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.25;overflow:hidden}
+.cd.out{opacity:.4}.cd.now{border-color:var(--ink)}.cd.sel{border-color:var(--pink);box-shadow:0 0 0 2px var(--pink) inset}
+.cd .dn{font-weight:700;font-size:14px}
+.cd .pd{background:var(--pink);color:#fff;border-radius:6px;padding:1px 6px;font-weight:600;font-size:12px;align-self:flex-start}
+.cd .it{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cd .it.done{text-decoration:line-through;opacity:.6}
+.cd .dots{display:none;gap:3px;flex-wrap:wrap}.cd .dots i{width:7px;height:7px;border-radius:50%}
+.due-row{display:grid;grid-template-columns:76px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.due-row .dt{font-weight:600;font-size:14px}.due-row.late .dt{color:var(--bad)}.due-row.ok{opacity:.6}
+@media(max-width:600px){.calhead h1{font-size:28px;width:100%}.cd{min-height:58px;padding:4px}.cd .it,.cd .more{display:none}.cd .dots{display:flex}.cd .pd{font-size:10px;padding:0 4px}.due-row{grid-template-columns:62px minmax(0,1fr) auto}.due-row .amt{grid-column:2}.due-row .btn{grid-row:1/3;grid-column:3}}
 .hist{display:grid;gap:10px}.hrow{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .chip{font-size:13px;padding:3px 9px;border-radius:14px;background:var(--soft)}
 .empty{text-align:center;padding:30px 10px}
@@ -86,12 +99,12 @@ main{max-width:980px;margin:0 auto;padding:20px max(4vw,16px) 40px;display:grid;
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:30;font-weight:500;max-width:90vw}
 .conf{position:fixed;top:-20px;width:10px;height:14px;z-index:40;pointer-events:none;animation:fall 2.6s cubic-bezier(.3,.6,.5,1) forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.8}}
-@media(max-width:520px){.subrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.prow{grid-template-columns:minmax(0,1fr) 110px}}
+@media(max-width:520px){.subrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.subrow input[data-s=name]{grid-column:1/-1}.prow{grid-template-columns:minmax(0,1fr) 110px}}
 </style>
 <header class="top">
   <div class="brand"><i></i>Payfrog</div>
   <nav class="tabs" id="tabs">
-    <a href="#week">This week</a><a href="#goals">Goals</a><a href="#budget">Budget</a><a href="#history">History</a>
+    <a href="#week"><span class="lg">This week</span><span class="sh">Week</span></a><a href="#calendar">Calendar</a><a href="#goals">Goals</a><a href="#budget">Budget</a><a href="#history">History</a>
   </nav>
   <div class="sync" id="sync"></div>
 </header>
@@ -135,7 +148,7 @@ function startLocal(){if(mode!=='loading'&&mode!=='auth')return;clearTimeout(loc
 
 const syncReady=()=>!!(window.FIREBASE_CONFIG&&window.FIREBASE_CONFIG.apiKey&&window.firebase);
 async function init(){
-  if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});let reloaded=false;const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!reloaded){reloaded=true;location.reload()}})}
   if(!syncReady()){startLocal();return}
   try{
     firebase.initializeApp(window.FIREBASE_CONFIG);
@@ -166,19 +179,24 @@ function vAuth(){
 function localBackup(){try{const d=JSON.parse(localStorage.getItem(LS)||'{}');return d&&d.settings?d:null}catch(e){return null}}
 
 /* ---------- budget maths ---------- */
-function weekStart(day=today()){const d=pd(day);d.setDate(d.getDate()-((d.getDay()-(S()?.payday??5)+7)%7));return ymd(d)}
+const FQ=()=>S()?.freq===2?2:1,PER=()=>FQ()===2?'pay period':'week';
+function lastWeekday(wd,day=today()){const d=pd(day);d.setDate(d.getDate()-((d.getDay()-wd+7)%7));return ymd(d)}
+function weekStart(day=today()){if(FQ()===2&&S()?.anchor){const off=((diffDays(S().anchor,day)%14)+14)%14;return addDays(day,-off)}const d=pd(day);d.setDate(d.getDate()-((d.getDay()-(S()?.payday??5)+7)%7));return ymd(d)}
+const perWeek=(amt,per)=>per==='year'?amt/52:per==='month'?amt*12/52:per==='2weeks'?amt/2:+amt||0;
+const PERS=[['week','week'],['2weeks','2 weeks'],['month','month'],['year','year']];
 function catWeekly(c){
-  if(c.type==='subs')return (c.subs||[]).reduce((a,s)=>a+(s.per==='year'?s.cost/52:s.per==='week'?+s.cost:s.cost*12/52),0);
-  if(c.type==='fixed')return c.per==='month'?c.amount*12/52:+c.amount||0;
+  if(c.type==='subs')return (c.subs||[]).reduce((a,s)=>a+perWeek(+s.cost||0,s.per||'month'),0);
+  if(c.type==='fixed')return perWeek(+c.amount||0,c.per||'week');
   return 0;
 }
 function goalSaved(g){let s=+g.start||0;for(const p of all('pay'))s+=(p.goals||{})[g.id]||0;for(const d of all('dep'))if(d.goal===g.id)s+=+d.amount||0;return r2(s)}
 const activeGoals=()=>all('goal').filter(g=>goalSaved(g)<g.target).sort((a,b)=>a.date<b.date?-1:1);
-function weeksLeft(g,date=today()){return Math.max(1,Math.ceil(diffDays(date,g.date)/7))}
+function weeksLeft(g,date=today()){return Math.max(1,Math.ceil(diffDays(date,g.date)/(7*FQ())))}
+function calWeeks(g){return Math.max(1,Math.ceil(diffDays(today(),g.date)/7))}
 function goalNeed(g,date=today()){const left=Math.max(0,g.target-goalSaved(g));return left?r2(left/weeksLeft(g,date)):0}
 function plan(P,date){
   const out={cats:{},goals:{},need:{},short:0,extra:0};let F=0,G=0;const cs=cats(),gs=activeGoals();
-  for(const c of cs)if(c.type!=='pct'){const v=r2(catWeekly(c));out.cats[c.id]=v;F+=v}
+  for(const c of cs)if(c.type!=='pct'){const v=r2(catWeekly(c)*FQ());out.cats[c.id]=v;F+=v}
   for(const g of gs){const n=goalNeed(g,date);out.need[g.id]=n;G+=n}
   const avail=P-F,pcts=cs.filter(c=>c.type==='pct'),sum=pcts.reduce((a,c)=>a+(+c.pct||0),0);
   for(const c of pcts)out.cats[c.id]=0;
@@ -191,11 +209,11 @@ function expected(g,date=today()){const start=g.created||today(),span=Math.max(1
 function milestones(g){const n=g.steps||4,start=g.created||today(),span=diffDays(start,g.date);return Array.from({length:n},(_,i)=>{const pct=Math.round((i+1)*100/n),amt=r2(g.target*pct/100),f=g.target>(+g.start||0)?((amt-(+g.start||0))/(g.target-(+g.start||0))):0;return{pct,amt,reward:(g.rewards||[])[i]||'',by:f<=0?null:addDays(start,Math.round(span*Math.min(1,f)))}})}
 function streak(){
   const ps=all('pay').filter(p=>Object.values(p.need||{}).some(v=>v>0)).sort((a,b)=>a.date<b.date?1:-1);let n=0,prev=null;
-  for(const p of ps){if(prev&&diffDays(p.date,prev)>10)break;const ok=Object.entries(p.need).every(([g,v])=>((p.goals||{})[g]||0)>=v-0.01);if(!ok)break;n++;prev=p.date}
-  return n;
+  for(const p of ps){if(prev&&diffDays(p.date,prev)>7*FQ()+3)break;const ok=Object.entries(p.need).every(([g,v])=>((p.goals||{})[g]||0)>=v-0.01);if(!ok)break;n++;prev=p.date}
+  return n*FQ();
 }
 const thisPay=()=>{const ws=weekStart();return all('pay').filter(p=>p.date>=ws).sort((a,b)=>a.created-b.created)};
-const weekSpend=()=>{const ws=weekStart(),we=addDays(ws,7);return all('exp').filter(e=>e.date>=ws&&e.date<we)};
+const weekSpend=()=>{const ws=weekStart(),we=addDays(ws,7*FQ());return all('exp').filter(e=>e.date>=ws&&e.date<we)};
 
 /* ---------- views ---------- */
 function vWeek(){
@@ -208,16 +226,19 @@ function vWeek(){
   const segs=[...cs.map(c=>({id:c.id,name:c.name,v:alloc[c.id]||0})),...all('goal').map(g=>({id:g.id,name:g.name,v:galloc[g.id]||0}))].filter(s=>s.v>0);
   const tot=segs.reduce((a,s)=>a+s.v,0)||1;
   let h='';
-  if(!pays.length)h+=`<section class="card due"><div class="row"><div><h2>Payday! Log this week's paycheck</h2><p style="margin:6px 0 0">Your week started ${esc(DAYS[st.payday])}, ${nice(ws)}. Enter it and I'll deal it into your budget and goals.</p></div><button class="btn sp" data-act="pay">Log paycheck</button></div></section>`;
-  h+=`<section class="card"><div class="row"><div><div class="mute sm">Left to spend this week · week of ${nice(ws)}</div><div class="fig-n num ${left<0?'over':''}">${money(left)}</div></div>${pays.length?`<button class="btn s sp" data-act="pay">Add another paycheck</button>`:''}</div>`;
-  if(pays.length){h+=`<div class="split" role="img" aria-label="How this week's paycheck is split">${segs.map(s=>`<span style="width:${s.v/tot*100}%;background:${color(s.id)}" title="${esc(s.name)}: ${money(s.v)}"></span>`).join('')}</div><div class="legend">${segs.map(s=>`<span><b style="background:${color(s.id)}"></b>${esc(s.name)} <span class="num mute">${money(s.v,false)}</span></span>`).join('')}</div><p class="mute sm" style="margin:12px 0 0">Paycheck: <span class="num">${money(paid)}</span></p>`}
-  else h+=`<p class="mute">Nothing logged for this week yet. Once you add your paycheck, it shows up here split into envelopes.</p>`;
-  h+=`</section><section class="card"><div class="row"><h2>Envelopes</h2></div>`;
+  if(!pays.length)h+=`<section class="card due"><div class="row"><div><h2>Payday! Log this ${PER()}'s paycheck</h2><p style="margin:6px 0 0">This ${PER()} started ${esc(DAYS[pd(ws).getDay()])}, ${nice(ws)}. Enter it and I'll deal it into your budget and goals.</p></div><button class="btn sp" data-act="pay">Log paycheck</button></div></section>`;
+  h+=`<section class="card"><div class="row"><div><div class="mute sm">Left to spend this ${PER()} · since ${nice(ws)}</div><div class="fig-n num ${left<0?'over':''}">${money(left)}</div></div>${pays.length?`<button class="btn s sp" data-act="pay">Add another paycheck</button>`:''}</div>`;
+  if(pays.length){h+=`<div class="split" role="img" aria-label="How this paycheck is split">${segs.map(s=>`<span style="width:${s.v/tot*100}%;background:${color(s.id)}" title="${esc(s.name)}: ${money(s.v)}"></span>`).join('')}</div><div class="legend">${segs.map(s=>`<span><b style="background:${color(s.id)}"></b>${esc(s.name)} <span class="num mute">${money(s.v,false)}</span></span>`).join('')}</div><p class="mute sm" style="margin:12px 0 0">Paycheck: <span class="num">${money(paid)}</span></p>`}
+  else h+=`<p class="mute">Nothing logged for this ${PER()} yet. Once you add your paycheck, it shows up here split into envelopes.</p>`;
+  const nextPay=addDays(ws,7*FQ()),dueSoon=upcoming(addDays(nextPay,-1));
+  h+=`</section>`;
+  if(dueSoon.length)h+=`<section class="card"><div class="row"><h2>Due before next payday</h2><a class="btn s sp" href="#calendar" style="display:flex;align-items:center;text-decoration:none">Calendar</a></div><p class="mute sm" style="margin:4px 0 0">Next payday: ${nice(nextPay)}</p>${dueSoon.map(dueRow).join('')}</section>`;
+  h+=`<section class="card"><div class="row"><h2>Envelopes</h2></div>`;
   h+=cs.map(c=>{const a=alloc[c.id]||0,s=spent[c.id]||0,l=a-s,w=a?Math.min(100,s/a*100):(s?100:0);return`<div class="env"><div><b>${esc(c.name)}</b> <span class="mute sm">${c.save?'savings':''}</span><div class="sm mute num">${money(s)} spent of ${money(a)}</div></div><div style="text-align:right"><div class="num ${l<0?'over':''}">${c.save?money(a):money(l)+' left'}</div>${c.save?'':`<button class="btn q s" data-act="spend" data-id="${esc(c.id)}">+ Spend</button>`}</div><div class="meter"><i style="width:${w}%;background:${l<0?'var(--bad)':color(c.id)}"></i></div></div>`}).join('')||'<p class="mute">No categories yet. Add some on the Budget tab.</p>';
   h+=`</section>`;
   const gs=all('goal');
-  if(gs.length){h+=`<section class="card"><div class="row"><h2>Goals this week</h2><a class="btn s sp" href="#goals" style="display:flex;align-items:center;text-decoration:none">See goals</a></div>`+gs.map(g=>{const sv=goalSaved(g),p=Math.min(100,sv/g.target*100);return`<div class="env"><div><b>${esc(g.name)}</b><div class="sm mute">${galloc[g.id]?'+'+money(galloc[g.id])+' this week':'Nothing added this week'}</div></div><div class="num">${Math.floor(p)}%</div><div class="meter"><i style="width:${p}%;background:${color(g.id)}"></i></div></div>`}).join('')+`</section>`}
-  if(exps.length)h+=`<section class="card"><h3>Spending this week</h3>${exps.sort((a,b)=>b.created-a.created).map(e=>`<div class="hrow"><span class="num">${money(e.amount)}</span><span class="chip">${esc(items[e.cat]?.name||'Removed category')}</span><span class="mute sm">${esc(e.note||'')} · ${nice(e.date)}</span><button class="btn q s sp" data-act="delexp" data-id="${esc(e.id)}">Remove</button></div>`).join('')}</section>`;
+  if(gs.length){h+=`<section class="card"><div class="row"><h2>Goals this ${PER()}</h2><a class="btn s sp" href="#goals" style="display:flex;align-items:center;text-decoration:none">See goals</a></div>`+gs.map(g=>{const sv=goalSaved(g),p=Math.min(100,sv/g.target*100);return`<div class="env"><div><b>${esc(g.name)}</b><div class="sm mute">${galloc[g.id]?'+'+money(galloc[g.id])+' this '+PER():'Nothing added this '+PER()}</div></div><div class="num">${Math.floor(p)}%</div><div class="meter"><i style="width:${p}%;background:${color(g.id)}"></i></div></div>`}).join('')+`</section>`}
+  if(exps.length)h+=`<section class="card"><h3>Spending this ${PER()}</h3>${exps.sort((a,b)=>b.created-a.created).map(e=>`<div class="hrow"><span class="num">${money(e.amount)}</span><span class="chip">${esc(items[e.cat]?.name||'Removed category')}</span><span class="mute sm">${esc(e.note||'')} · ${nice(e.date)}</span><button class="btn q s sp" data-act="delexp" data-id="${esc(e.id)}">Remove</button></div>`).join('')}</section>`;
   return h;
 }
 
@@ -228,7 +249,7 @@ function vGoals(){
   <div style="margin-top:14px"><div class="mute sm" style="margin-bottom:6px">Streak badges: put in your full planned amount every payday to keep the streak going</div><div class="badges">${[[1,'First week'],[4,'One month strong'],[8,'Two months'],[13,'Quarter champ'],[26,'Half-year hero'],[52,'Full year']].map(([n,t])=>`<span class="bdg ${sk>=n?'on':''}">${t} · ${n} wk</span>`).join('')}</div></div></section>`;
   if(!gs.length)return h+`<section class="card empty"><h2>Plan for something you want</h2><p class="mute">Tell it what you're saving for, how much, and when you need it, like a $1,500 trip by September. It works out how much each paycheck needs to set aside and splits the goal into smaller milestones, each with a reward.</p><button class="btn p" data-act="goal">Create your first goal</button></section>`;
   return h+gs.map(g=>{
-    const sv=goalSaved(g),pct=Math.min(100,sv/g.target*100),ex=expected(g),diff=r2(sv-ex),done=sv>=g.target,wl=weeksLeft(g),need=goalNeed(g),ms=milestones(g),expPct=Math.min(100,ex/g.target*100);
+    const sv=goalSaved(g),pct=Math.min(100,sv/g.target*100),ex=expected(g),diff=r2(sv-ex),done=sv>=g.target,wl=calWeeks(g),need=goalNeed(g),ms=milestones(g),expPct=Math.min(100,ex/g.target*100);
     const status=done?`<span class="good">Goal reached!</span>`:diff>=0?`<span class="good">${money(diff,false)} ahead of plan</span>`:`<span class="over">${money(-diff,false)} behind plan</span>`;
     return`<section class="card goal"><div class="row"><div><h2>${esc(g.name)}</h2><div class="mute sm">${money(g.target,false)} by ${nice(g.date)} · ${done?'complete':wl+' week'+(wl===1?'':'s')+' left'}</div></div><div class="sp" style="text-align:right"><div class="fig-n num" style="font-size:40px">${Math.floor(pct)}%</div><div class="num sm">${money(sv)} saved</div></div></div>
     <div class="bar"><i style="width:${pct}%"></i>${done?'':`<span class="pin" style="left:clamp(18px,${expPct}%,calc(100% - 18px))">plan</span>`}${ms.slice(0,-1).map(m=>`<span class="tick" style="left:${m.pct}%"><small>${m.pct}%</small></span>`).join('')}</div>
@@ -241,18 +262,18 @@ function vGoals(){
 function vBudget(){
   const st=S(),pl=plan(+st.typical||0,today());
   const rows=[...cats().map(c=>[c.id,c.name,pl.cats[c.id]||0]),...activeGoals().map(g=>[g.id,g.name+' (goal)',pl.goals[g.id]||0])];
-  let h=`<section class="card"><h1>Your weekly budget</h1><p class="mute" style="margin:8px 0 16px">Here's how a typical ${money(+st.typical||0,false)} paycheck gets split: bills and subscriptions first, then your goals, and what's left is shared out by percentage.</p>
+  let h=`<section class="card"><h1>Your ${FQ()===2?'biweekly':'weekly'} budget</h1><p class="mute" style="margin:8px 0 16px">Here's how a typical ${money(+st.typical||0,false)} paycheck gets split: bills and subscriptions first, then your goals, and what's left is shared out by percentage.</p>
   <div class="split">${rows.filter(r=>r[2]>0).map(r=>`<span style="width:${r[2]/Math.max(1,+st.typical)*100}%;background:${color(r[0])}" title="${esc(r[1])}"></span>`).join('')}</div>
   <div class="legend">${rows.map(r=>`<span><b style="background:${color(r[0])}"></b>${esc(r[1])} <span class="num mute">${money(r[2])}</span></span>`).join('')}</div>
-  ${pl.short>0?`<p class="over sm">You're ${money(pl.short)} a week short of what your goals need. Try trimming a bill or subscription, raising the paycheck amount, or pushing a goal date back.</p>`:''}${pl.extra>0?`<p class="sm mute">${money(pl.extra)} isn't assigned to anything. Add a percentage category to give it a home.</p>`:''}</section>
-  <section class="card"><h2>Paycheck</h2><div class="grid2" style="margin-top:12px"><label>Typical weekly paycheck<input type="number" inputmode="decimal" min="0" step="0.01" data-set="typical" value="${esc(st.typical)}"></label><label>Payday<select data-set="payday">${DAYS.map((d,i)=>`<option value="${i}" ${+st.payday===i?'selected':''}>${d}</option>`).join('')}</select></label></div></section>
-  <section class="card"><div class="row"><h2>Categories</h2><button class="btn s sp" data-act="addcat">Add category</button></div><p class="mute sm">Fixed amounts come out first. Percentage categories split whatever's left after your goals. Tick "Savings" for envelopes you put away instead of spending.</p>`;
+  ${pl.short>0?`<p class="over sm">You're ${money(pl.short)} per paycheck short of what your goals need. Try trimming a bill or subscription, raising the paycheck amount, or pushing a goal date back.</p>`:''}${pl.extra>0?`<p class="sm mute">${money(pl.extra)} isn't assigned to anything. Add a percentage category to give it a home.</p>`:''}</section>
+  <section class="card"><h2>Paycheck</h2><div class="grid2" style="margin-top:12px"><label>Typical paycheck<input type="number" inputmode="decimal" min="0" step="0.01" data-set="typical" value="${esc(st.typical)}"></label><label>How often you're paid<select data-set="freq"><option value="1" ${FQ()===1?'selected':''}>Every week</option><option value="2" ${FQ()===2?'selected':''}>Every 2 weeks</option></select></label>${FQ()===2?`<label>A recent payday<input type="date" data-set="anchor" value="${esc(st.anchor||'')}"></label>`:`<label>Payday<select data-set="payday">${DAYS.map((d,i)=>`<option value="${i}" ${+st.payday===i?'selected':''}>${d}</option>`).join('')}</select></label>`}</div>${FQ()===2?`<p class="mute sm" style="margin:10px 0 0">Next payday: ${nice(addDays(weekStart(),14))}</p>`:''}</section>
+  <section class="card"><div class="row"><h2>Categories</h2><button class="btn s sp" data-act="addcat">Add category</button></div><p class="mute sm">Fixed amounts come out first. Percentage categories split whatever's left after your goals. Tick "Savings" for envelopes you put away instead of spending. Add a due date to a bill or subscription to see it on the Calendar.</p>`;
   h+=cats().map(c=>`<div class="cat" data-cat="${esc(c.id)}"><label>Name<input data-f="name" value="${esc(c.name)}"></label><label>Type<select data-f="type">${[['fixed','Fixed amount'],['pct','% of what\'s left'],['subs','Subscriptions list']].map(([v,t])=>`<option value="${v}" ${c.type===v?'selected':''}>${t}</option>`).join('')}</select></label>
-  ${c.type==='fixed'?`<label>Amount<input type="number" inputmode="decimal" min="0" step="0.01" data-f="amount" value="${esc(c.amount||0)}"></label><label>Per<select data-f="per"><option value="week" ${c.per!=='month'?'selected':''}>week</option><option value="month" ${c.per==='month'?'selected':''}>month</option></select></label>`:''}
+  ${c.type==='fixed'?`<label>Amount<input type="number" inputmode="decimal" min="0" step="0.01" data-f="amount" value="${esc(c.amount||0)}"></label><label>Every<select data-f="per">${PERS.map(([v,t])=>`<option value="${v}" ${(c.per||'week')===v?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
   ${c.type==='pct'?`<label>Share of leftover (%)<input type="number" inputmode="decimal" min="0" max="100" data-f="pct" value="${esc(c.pct||0)}"></label>`:''}
-  ${c.type==='subs'?`<div class="mute sm">${money(catWeekly(c))}/week · ${money(catWeekly(c)*52/12)}/month</div>`:''}
-  <label class="row" style="min-height:44px;color:var(--ink)"><input type="checkbox" data-f="save" ${c.save?'checked':''} style="width:22px;min-height:22px;margin:0"> Savings</label><button class="btn q s" data-act="delcat" data-id="${esc(c.id)}">Delete</button>
-  ${c.type==='subs'?`<div class="subs">${(c.subs||[]).map((s,i)=>`<div class="subrow" data-sub="${i}"><input aria-label="Subscription name" data-s="name" value="${esc(s.name)}" placeholder="Name"><input aria-label="Cost" type="number" inputmode="decimal" step="0.01" min="0" data-s="cost" value="${esc(s.cost)}"><select aria-label="Billed every" data-s="per">${['month','year','week'].map(p=>`<option ${s.per===p?'selected':''} value="${p}">per ${p}</option>`).join('')}</select><button class="btn q s" data-act="delsub" data-i="${i}">Remove</button></div>`).join('')||'<div class="mute sm">No subscriptions yet: add Netflix, Spotify, the gym, phone plan…</div>'}<div><button class="btn s" data-act="addsub">Add subscription</button></div></div>`:''}</div>`).join('');
+  ${c.type!=='pct'?`<div class="mute sm">${money(catWeekly(c)*FQ())} per paycheck · ${money(catWeekly(c)*52/12)}/month</div>`:''}
+  ${c.type==='fixed'?`<label>Next due date<input type="date" data-f="due" value="${esc(c.due||'')}"></label>`:''}<label class="row" style="min-height:44px;color:var(--ink)"><input type="checkbox" data-f="save" ${c.save?'checked':''} style="width:22px;min-height:22px;margin:0"> Savings</label><button class="btn q s" data-act="delcat" data-id="${esc(c.id)}">Delete</button>
+  ${c.type==='subs'?`<div class="subs">${(c.subs||[]).map((s,i)=>`<div class="subrow" data-sub="${i}"><input aria-label="Subscription name" data-s="name" value="${esc(s.name)}" placeholder="Name"><input aria-label="Cost" type="number" inputmode="decimal" step="0.01" min="0" data-s="cost" value="${esc(s.cost)}"><select aria-label="Billed every" data-s="per">${PERS.map(([v,t])=>`<option ${(s.per||'month')===v?'selected':''} value="${v}">every ${t}</option>`).join('')}</select><input aria-label="Next due date" title="Next due date" type="date" data-s="due" value="${esc(s.due||'')}"><button class="btn q s" data-act="delsub" data-i="${i}">Remove</button></div>`).join('')||'<div class="mute sm">No subscriptions yet: add Netflix, Spotify, the gym, phone plan… Add a due date to see it on your calendar.</div>'}<div><button class="btn s" data-act="addsub">Add subscription</button></div></div>`:''}</div>`).join('');
   h+=`</section><section class="card"><h2>Backup and move to another device</h2><p class="mute sm">${mode==='sync'?'Your budget syncs to every device where you sign in. A backup code is still a handy copy to keep.':'Your budget is saved in this browser only. To move it to your phone or another computer, copy the backup code, send it to yourself, and paste it into this page there.'}</p><div class="row"><button class="btn s" data-act="export">Copy backup code</button><button class="btn s" data-act="import">Restore from code</button></div><textarea id="bk" rows="3" readonly style="margin-top:10px;display:none"></textarea></section>${mode==='sync'&&fuser?`<section class="card"><div class="row"><div><h2>Account</h2><div class="mute sm">Signed in as ${esc(fuser.email||'')}</div></div><button class="btn s sp" data-act="signout">Sign out</button></div></section>`:mode==='local'&&syncReady()?`<section class="card"><div class="row"><div><h2>Turn on syncing</h2><div class="mute sm">Sign in to sync between your computer and phone.</div></div><button class="btn s sp" data-act="signin">Sign in</button></div></section>`:''}`;
   return h;
 }
@@ -268,13 +289,40 @@ function vHistory(){
 function vSetup(){
   return`<section class="card"><h1>Let's set up your budget</h1><p class="mute">Two minutes now; you can change all of this later on the Budget tab.</p>${mode==='sync'&&localBackup()?`<div class="stat" style="margin:12px 0"><b>Found a budget saved on this device.</b><div class="row" style="margin-top:8px"><button class="btn p s" data-act="migrate">Move it into my account</button></div></div>`:''}
   <form id="setup" style="display:grid;gap:16px;margin-top:12px">
-  <div class="grid2"><label>Typical weekly paycheck ($)<input name="typical" type="number" inputmode="decimal" min="0" step="0.01" required placeholder="850"></label><label>Payday<select name="payday">${DAYS.map((d,i)=>`<option value="${i}" ${i===5?'selected':''}>${d}</option>`).join('')}</select></label></div>
+  <div class="grid2"><label>How often are you paid?<select name="freq" id="sfreq"><option value="1">Every week</option><option value="2">Every 2 weeks</option></select></label><label>Typical paycheck ($)<input name="typical" type="number" inputmode="decimal" min="0" step="0.01" required placeholder="850"></label><label>Payday<select name="payday">${DAYS.map((d,i)=>`<option value="${i}" ${i===5?'selected':''}>${d}</option>`).join('')}</select></label><label id="sanch" hidden>Most recent payday<input name="anchor" type="date" max="${today()}"></label></div>
   <div class="grid2"><label>Bills and rent per month ($)<input name="bills" type="number" inputmode="decimal" min="0" step="0.01" placeholder="1200"></label><label>Groceries, gas and essentials per week ($)<input name="ess" type="number" inputmode="decimal" min="0" step="0.01" placeholder="120"></label></div>
   <label>Of what's left after bills and goals, how much goes to fun money? <b id="funv">60%</b> fun · <b id="savv">40%</b> savings cushion<input name="fun" type="range" min="0" max="100" step="5" value="60" style="padding:0"></label>
   <h3>Saving for something? (optional)</h3>
   <div class="grid2"><label>What for<input name="gname" placeholder="Trip to Italy"></label><label>Amount ($)<input name="gamt" type="number" inputmode="decimal" min="0" step="1" placeholder="1500"></label><label>Have it by<input name="gdate" type="date" min="${addDays(today(),7)}"></label></div>
   <p class="mute sm" style="margin:0">Subscriptions get their own list. Add them on the Budget tab after this.</p>
   <div><button class="btn p" type="submit">Create my budget</button></div></form></section>`;
+}
+
+/* ---------- payment calendar ---------- */
+let calM=today().slice(0,7),selDay=today();
+function addMonths(s0,n,day){const d=pd(s0),y=d.getFullYear(),m=d.getMonth()+n,last=new Date(y,m+1,0).getDate();return ymd(new Date(y,m,Math.min(day,last)))}
+function sources(){const out=[];for(const c of cats()){if(c.type==='fixed'&&c.due)out.push({id:c.id,name:c.name,amount:+c.amount||0,per:c.per||'week',due:c.due,cat:c.id});if(c.type==='subs')(c.subs||[]).forEach((x,i)=>{if(x.due)out.push({id:x.id||c.id+'-'+i,name:x.name||'Subscription',amount:+x.cost||0,per:x.per||'month',due:x.due,cat:c.id})})}return out}
+function occ(from,to){const res=[];for(const x of sources()){const day=pd(x.due).getDate();let d=x.due,i=0;while(d<=to&&i<800){if(d>=from)res.push({...x,date:d,key:x.id+'|'+d});i++;d=x.per==='month'?addMonths(x.due,i,day):x.per==='year'?addMonths(x.due,12*i,day):addDays(x.due,i*(x.per==='2weeks'?14:7))}}return res.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.name.localeCompare(b.name))}
+const paidId=k=>'paid_'+k.replace(/[^A-Za-z0-9_-]/g,'_');
+const isPaid=k=>!!items[paidId(k)];
+function paydays(from,to){const out=[];let d=weekStart(from);if(d<from)d=addDays(d,7*FQ());while(d<=to){out.push(d);d=addDays(d,7*FQ())}return out}
+function dueRow(o){const pdn=isPaid(o.key),late=!pdn&&o.date<today();return`<div class="due-row ${pdn?'ok':''} ${late?'late':''}"><span class="dt">${late?'Overdue<br>':''}${nice(o.date)}</span><span><b>${esc(o.name)}</b> <span class="chip">${esc(items[o.cat]?.name||'')}</span></span><span class="num amt">${money(o.amount)}</span><button class="btn s ${pdn?'':'p'}" data-act="paid" data-key="${esc(o.key)}" aria-pressed="${pdn}">${pdn?'Paid ✓':'Mark paid'}</button></div>`}
+function upcoming(to){return occ(addDays(today(),-45),to).filter(o=>o.date>=today()||!isPaid(o.key))}
+function vCal(){
+  const [y,m]=calM.split('-').map(Number),first=ymd(new Date(y,m-1,1)),last=ymd(new Date(y,m,0));
+  const gs=addDays(first,-pd(first).getDay()),ge=addDays(last,6-pd(last).getDay());
+  const os=occ(gs,ge),pays=new Set(paydays(gs,ge)),by={};for(const o of os)(by[o.date]=by[o.date]||[]).push(o);
+  const inMonth=os.filter(o=>o.date>=first&&o.date<=last),tot=inMonth.reduce((a,o)=>a+o.amount,0),paidT=inMonth.filter(o=>isPaid(o.key)).reduce((a,o)=>a+o.amount,0);
+  const label=new Date(y,m-1,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  let cells='';for(let d=gs;d<=ge;d=addDays(d,1)){const l=by[d]||[];cells+=`<button class="cd ${d<first||d>last?'out':''} ${d===today()?'now':''} ${d===selDay?'sel':''}" data-act="day" data-d="${d}" aria-label="${nice(d)}${l.length?', '+l.length+' payment'+(l.length>1?'s':''):''}${pays.has(d)?', payday':''}"><span class="dn">${pd(d).getDate()}</span>${pays.has(d)?'<span class="pd">Pay<span class="lg">day</span></span>':''}${l.slice(0,2).map(o=>`<span class="it ${isPaid(o.key)?'done':''}">${esc(o.name)} ${money(o.amount,false)}</span>`).join('')}${l.length>2?`<span class="more mute">+${l.length-2} more</span>`:''}<span class="dots">${l.map(o=>`<i style="background:${isPaid(o.key)?'var(--line)':color(o.cat)}"></i>`).join('')}</span></button>`}
+  const sel=by[selDay]||occ(selDay,selDay);
+  let h=`<section class="card"><div class="calhead"><h1 style="margin-right:auto">${esc(label)}</h1><button class="btn s" data-act="calmove" data-n="-1" aria-label="Previous month">‹</button><button class="btn s" data-act="caltoday">Today</button><button class="btn s" data-act="calmove" data-n="1" aria-label="Next month">›</button></div>
+  <p class="mute sm" style="margin:6px 0 0">${inMonth.length?`<span class="num">${money(tot)}</span> due this month · <span class="num">${money(paidT)}</span> paid · <span class="num">${money(tot-paidT)}</span> to go`:'No payments with due dates this month.'}</p>
+  <div class="cal">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="dow">${d}</div>`).join('')}${cells}</div></section>`;
+  h+=`<section class="card"><h2>${nice(selDay)}</h2>${pays.has(selDay)||paydays(selDay,selDay).length?'<p class="sm" style="margin:6px 0 0"><span class="chip" style="background:var(--pink);color:#fff">Payday</span></p>':''}${sel.length?sel.map(dueRow).join(''):'<p class="mute">Nothing due this day.</p>'}</section>`;
+  const up=upcoming(addDays(today(),30));
+  h+=`<section class="card"><h2>Next 30 days</h2>${up.length?up.map(dueRow).join(''):`<p class="mute">${sources().length?'Nothing due in the next 30 days.':'Add a due date to your bills and subscriptions on the <a href="#budget">Budget tab</a>, and they\'ll show up here and on the calendar.'}</p>`}</section>`;
+  return h;
 }
 
 /* ---------- render ---------- */
@@ -285,12 +333,13 @@ function render(){
   $('#sync').textContent=mode==='sync'?(fromCache?'Offline: changes will sync when you reconnect.':'Synced'+(fuser?.email?' as '+fuser.email:'')):mode==='local'?'Saved on this device only. '+(syncReady()?'Sign in on the Budget tab to sync.':'Use Budget → Backup to move it to another device.'):'';
   if(mode==='auth'){$('#view').innerHTML=vAuth();$('#tabs').style.visibility='hidden';return}
   if(mode==='loading'||(mode==='sync'&&!S()&&fromCache))return;
-  const v=(location.hash||'#week').slice(1),view=['week','goals','budget','history'].includes(v)?v:'week';
+  const v=(location.hash||'#week').slice(1),view=['week','calendar','goals','budget','history'].includes(v)?v:'week';
+  const tw=$('#tabs a[href="#week"]');if(tw&&S())tw.innerHTML=FQ()===2?'<span class="lg">This paycheck</span><span class="sh">Paycheck</span>':'<span class="lg">This week</span><span class="sh">Week</span>';
   document.querySelectorAll('#tabs a').forEach(t=>t.toggleAttribute('aria-current',t.getAttribute('href')==='#'+view));
   if(!S()){$('#view').innerHTML=vSetup();$('#tabs').style.visibility='hidden';return}
   $('#tabs').style.visibility='';
   const y=scrollY;
-  $('#view').innerHTML=view==='goals'?vGoals():view==='budget'?vBudget():view==='history'?vHistory():vWeek();
+  $('#view').innerHTML=view==='calendar'?vCal():view==='goals'?vGoals():view==='budget'?vBudget():view==='history'?vHistory():vWeek();
   scrollTo(0,y);
   checkMilestones();
 }
@@ -319,7 +368,7 @@ function payDialog(){
   const st=S(),ws=weekStart(),has=thisPay().length;
   modal(`<h2>Log your paycheck</h2><div class="grid2"><label>Amount ($)<input id="pa" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(st.typical||'')}"></label><label>Date<input id="pdt" type="date" value="${has?today():ws}"></label></div><div id="prows" style="display:grid;gap:8px"></div><div id="pfoot" class="sm"></div><div class="row"><button class="btn p" data-act="savepay">Save paycheck</button><button class="btn" data-act="close">Cancel</button></div>`);
   const fill=()=>{const P=+$('#pa').value||0,pl=plan(P,$('#pdt').value||today());
-    $('#prows').innerHTML=`<div class="mute sm">Suggested split. Change any amount if this week is different.</div>`+[...cats().map(c=>['c',c.id,c.name+(c.type==='pct'?` (${c.pct}% of leftover)`:''),pl.cats[c.id]||0]),...activeGoals().map(g=>['g',g.id,g.name+' goal',pl.goals[g.id]||0,pl.need[g.id]])].map(([t,id,n,v,need])=>`<div class="prow"><label for="r_${esc(id)}" style="color:var(--ink)"><b style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color(id)};margin-right:6px"></b>${esc(n)}${t==='g'?`<div class="mute sm">plan needs ${money(need)}</div>`:''}</label><input id="r_${esc(id)}" data-k="${t}" data-id="${esc(id)}" type="number" inputmode="decimal" step="0.01" value="${v.toFixed(2)}"></div>`).join('');
+    $('#prows').innerHTML=`<div class="mute sm">Suggested split. Change any amount if this paycheck is different.</div>`+[...cats().map(c=>['c',c.id,c.name+(c.type==='pct'?` (${c.pct}% of leftover)`:''),pl.cats[c.id]||0]),...activeGoals().map(g=>['g',g.id,g.name+' goal',pl.goals[g.id]||0,pl.need[g.id]])].map(([t,id,n,v,need])=>`<div class="prow"><label for="r_${esc(id)}" style="color:var(--ink)"><b style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color(id)};margin-right:6px"></b>${esc(n)}${t==='g'?`<div class="mute sm">plan needs ${money(need)}</div>`:''}</label><input id="r_${esc(id)}" data-k="${t}" data-id="${esc(id)}" type="number" inputmode="decimal" step="0.01" value="${v.toFixed(2)}"></div>`).join('');
     foot(pl)};
   const foot=pl=>{const P=+$('#pa').value||0;let s=0;document.querySelectorAll('#prows input').forEach(i=>s+=+i.value||0);const un=r2(P-s);$('#pfoot').innerHTML=`<div class="${un<0?'over':''}">${un<0?'Over-assigned by ':'Not assigned: '}<span class="num">${money(Math.abs(un))}</span></div>${pl&&pl.short>0?`<div class="over">${money(pl.short)} short of your goal plan this week. Goals got what was left; you can catch up with "Add money" later.</div>`:''}`};
   $('#pa').addEventListener('input',fill);$('#pdt').addEventListener('change',fill);$('#prows').addEventListener('input',()=>foot());fill();
@@ -339,7 +388,7 @@ function goalDialog(id){
   const ideas=['Fancy coffee or a treat','Movie or game night','Something small you\'ve wanted','Book the fun part','The big day!'];
   const rw=()=>{const k=+$('#gs').value;$('#grw').innerHTML=Array.from({length:k},(_,i)=>`<label>Reward at ${Math.round((i+1)*100/k)}%<input data-rw="${i}" value="${esc((g.rewards||[])[i]||'')}" placeholder="${esc(i===k-1?ideas[4]:ideas[i%4])}"></label>`).join('')};
   modal(`<h2>${id?'Edit goal':'New savings goal'}</h2><label>What are you saving for?<input id="gn" value="${esc(g.name)}" placeholder="September trip"></label><div class="grid2"><label>Amount ($)<input id="gt" type="number" inputmode="decimal" min="1" step="1" value="${esc(g.target)}"></label><label>Have it by<input id="gd" type="date" value="${esc(g.date)}"></label></div>${id?'':`<label>Already saved ($)<input id="g0" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>`}<label>Smaller milestones<select id="gs">${[[2,'Every 50%'],[4,'Every 25%'],[5,'Every 20%'],[10,'Every 10%']].map(([v,t])=>`<option value="${v}" ${n===v?'selected':''}>${t}</option>`).join('')}</select></label><p class="mute sm" style="margin:0">Pick a treat for each milestone. It unlocks when you get there.</p><div id="grw" style="display:grid;gap:10px"></div><div id="gprev" class="sm"></div><div class="row"><button class="btn p" data-act="savegoal" data-id="${esc(id||'')}">Save goal</button><button class="btn" data-act="close">Cancel</button></div>`);
-  const prev=()=>{const t=+$('#gt').value,d=$('#gd').value,s=id?goalSaved(g):(+$('#g0')?.value||0);$('#gprev').innerHTML=t>0&&d?`<div class="stat">Set aside <b class="num">${money(Math.max(0,t-s)/Math.max(1,Math.ceil(diffDays(today(),d)/7)))}</b> a week for ${Math.max(1,Math.ceil(diffDays(today(),d)/7))} weeks</div>`:''};
+  const prev=()=>{const t=+$('#gt').value,d=$('#gd').value,s=id?goalSaved(g):(+$('#g0')?.value||0);const n=Math.max(1,Math.ceil(diffDays(today(),d)/(7*FQ())));$('#gprev').innerHTML=t>0&&d?`<div class="stat">Set aside <b class="num">${money(Math.max(0,t-s)/n)}</b> per paycheck for ${n} paycheck${n===1?'':'s'}</div>`:''};
   $('#gs').addEventListener('change',rw);['#gt','#gd','#g0'].forEach(s=>$(s)?.addEventListener('input',prev));rw();prev();
 }
 function saveGoal(id){
@@ -363,10 +412,14 @@ document.addEventListener('click',async e=>{
   if(a==='shade'){if(e.target===b)close();return}
   if(a==='close')return close();
   if(a==='uselocal')return startLocal();
+  if(a==='paid'){const k=b.dataset.key,pid=paidId(k);if(items[pid])return del(pid);return put({kind:'paid',id:pid,key:k,date:today(),created:Date.now()})}
+  if(a==='day'){selDay=b.dataset.d;if(selDay.slice(0,7)!==calM)calM=selDay.slice(0,7);return render()}
+  if(a==='calmove'){const [y,m]=calM.split('-').map(Number),d=new Date(y,m-1+(+b.dataset.n),1);calM=ymd(d).slice(0,7);selDay=calM===today().slice(0,7)?today():ymd(d);return render()}
+  if(a==='caltoday'){calM=today().slice(0,7);selDay=today();return render()}
   if(a==='signout'){await firebase.auth().signOut();return}
   if(a==='signin'){mode='auth';items={};return render()}
   if(a==='forgot'){const em=$('#auth [name=email]').value.trim();if(!em){authMsg='Type your email first, then tap Forgot password.';return render()}try{await firebase.auth().sendPasswordResetEmail(em);authMsg='Reset email sent. Check your inbox.'}catch(err){authMsg=authErr(err)}return render()}
-  if(a==='migrate'){const d=localBackup();if(!d)return;for(const it of Object.values(d))if(it&&typeof it.id==='string'&&/^(settings|cat|goal|pay|exp|dep)$/.test(it.kind)&&it.kind!=='settings')await put(it);if(d.settings)await put(d.settings);return toast('Budget moved into your account')}
+  if(a==='migrate'){const d=localBackup();if(!d)return;for(const it of Object.values(d))if(it&&typeof it.id==='string'&&/^(settings|cat|goal|pay|exp|dep|paid)$/.test(it.kind)&&it.kind!=='settings')await put(it);if(d.settings)await put(d.settings);return toast('Budget moved into your account')}
   if(a==='pay')return payDialog();
   if(a==='savepay')return savePay();
   if(a==='spend')return spendDialog(id);
@@ -385,20 +438,24 @@ document.addEventListener('click',async e=>{
   if(a==='delcat')return confirmBox(`Delete the category “${esc(items[id].name)}”?`,'delcat2',id);
   if(a==='delcat2'){close();return del(id)}
   const catEl=b.closest('[data-cat]');
-  if(a==='addsub'&&catEl){const c=items[catEl.dataset.cat];return put({...c,subs:[...(c.subs||[]),{name:'',cost:0,per:'month'}]})}
+  if(a==='addsub'&&catEl){const c=items[catEl.dataset.cat];return put({...c,subs:[...(c.subs||[]),{id:uid('sub'),name:'',cost:0,per:'month'}]})}
   if(a==='delsub'&&catEl){const c=items[catEl.dataset.cat];return put({...c,subs:(c.subs||[]).filter((_,i)=>i!==+b.dataset.i)})}
   if(a==='export'){const t=JSON.stringify({app:'paycheck-planner',v:1,items:Object.values(items)});const ta=$('#bk');ta.style.display='block';ta.value=t;try{await navigator.clipboard.writeText(t);toast('Backup code copied')}catch(err){ta.select();toast('Select the code and copy it')}return}
   if(a==='import')return modal(`<h2>Restore from a backup code</h2><p class="mute sm" style="margin:0">Paste the code you copied. Matching items are updated and new ones added.</p><textarea id="imp" rows="6"></textarea><div class="row"><button class="btn p" data-act="doimport">Restore</button><button class="btn" data-act="close">Cancel</button></div>`);
-  if(a==='doimport'){let d;try{d=JSON.parse($('#imp').value)}catch(err){return toast("That code doesn't look right")}if(!d||d.app!=='paycheck-planner'||!Array.isArray(d.items))return toast("That code doesn't look right");close();for(const it of d.items)if(it&&typeof it.id==='string'&&/^(settings|cat|goal|pay|exp|dep)$/.test(it.kind))await put(it);return toast('Backup restored')}
+  if(a==='doimport'){let d;try{d=JSON.parse($('#imp').value)}catch(err){return toast("That code doesn't look right")}if(!d||d.app!=='paycheck-planner'||!Array.isArray(d.items))return toast("That code doesn't look right");close();for(const it of d.items)if(it&&typeof it.id==='string'&&/^(settings|cat|goal|pay|exp|dep|paid)$/.test(it.kind))await put(it);return toast('Backup restored')}
 });
 document.addEventListener('change',e=>{
   const t=e.target;if(!$('#view').contains(t))return;
-  if(t.dataset.set){const v=t.dataset.set==='payday'?+t.value:r2(t.value);put({...S(),[t.dataset.set]:v});return}
+  if(t.dataset.set){const k=t.dataset.set,st={...S()};
+    if(k==='freq'){st.freq=+t.value;if(st.freq===2&&!st.anchor)st.anchor=lastWeekday(+(st.payday??5))}
+    else if(k==='anchor'){if(!t.value)return;st.anchor=t.value;st.payday=pd(t.value).getDay()}
+    else if(k==='payday'){st.payday=+t.value}else st[k]=r2(t.value);
+    pending=false;t.blur();put(st);return}
   const ce=t.closest('[data-cat]');if(!ce)return;const c=items[ce.dataset.cat];if(!c)return;
   if(t.dataset.f){const f=t.dataset.f,v=f==='save'?t.checked:(f==='amount'||f==='pct')?r2(t.value):t.value;const n={...c,[f]:v};if(f==='type'&&v==='pct'&&n.pct==null)n.pct=0;if(f==='type'&&v==='subs'&&!n.subs)n.subs=[];pending=false;t.blur();put(n);return}
   const sr=t.closest('[data-sub]');if(sr&&t.dataset.s){const subs=(c.subs||[]).map(s=>({...s}));const i=+sr.dataset.sub;subs[i][t.dataset.s]=t.dataset.s==='cost'?r2(t.value):t.value;put({...c,subs})}
 });
-document.addEventListener('input',e=>{if(e.target.name==='fun'){$('#funv').textContent=e.target.value+'%';$('#savv').textContent=(100-e.target.value)+'%'}});
+document.addEventListener('input',e=>{if(e.target.id==='sfreq'){$('#sanch').hidden=e.target.value!=='2'}if(e.target.name==='fun'){$('#funv').textContent=e.target.value+'%';$('#savv').textContent=(100-e.target.value)+'%'}});
 function authErr(err){const c=(err&&err.code)||'';return /invalid-credential|wrong-password|user-not-found/.test(c)?'That email and password don\'t match. Try again or create an account.':/email-already/.test(c)?'There\'s already an account with that email. Sign in instead.':/weak-password/.test(c)?'Use a password with at least 6 characters.':/invalid-email/.test(c)?'That email doesn\'t look right.':/network/.test(c)?'No connection. Check your internet and try again.':'Something went wrong ('+c+'). Try again.'}
 document.addEventListener('submit',async e=>{
   if(e.target.id==='auth'){e.preventDefault();const f=new FormData(e.target),em=String(f.get('email')).trim(),pw=String(f.get('pw')),up=e.submitter&&e.submitter.value==='up';authMsg='';try{if(up)await firebase.auth().createUserWithEmailAndPassword(em,pw);else await firebase.auth().signInWithEmailAndPassword(em,pw)}catch(err){authMsg=authErr(err);render()}return}
@@ -408,7 +465,9 @@ document.addEventListener('submit',async e=>{
   for(let i=0;i<cs.length;i++)await put({kind:'cat',id:uid('cat'),order:i,...cs[i]});
   const gn=String(f.get('gname')||'').trim(),ga=r2(f.get('gamt')),gd=f.get('gdate');
   if(gn&&ga>0&&gd&&gd>today())await put({kind:'goal',id:uid('goal'),name:gn,target:ga,date:gd,steps:4,rewards:[],start:0,created:today(),hit:[]});
-  await put({kind:'settings',id:'settings',typical,payday:+f.get('payday'),created:today()});
+  const freq=+f.get('freq')===2?2:1,an=String(f.get('anchor')||'');let payday=+f.get('payday'),anchor=null;
+  if(freq===2){anchor=an&&an<=today()?an:lastWeekday(payday);payday=pd(anchor).getDay()}
+  await put({kind:'settings',id:'settings',typical,freq,payday,anchor,created:today()});
   location.hash='#week';toast('Budget ready! Log your first paycheck.');
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#layer').innerHTML)close()});
